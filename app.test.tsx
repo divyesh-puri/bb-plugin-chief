@@ -137,4 +137,5 @@ test("marks Chief conversations with a header thread action", async () => {
 
   await mark?.run({ requestRename: () => undefined });
   expect(rendered.rpcCalls).toEqual([{ method: "status", input: null }]);
+  expect(rendered.navigateCalls).toEqual([]);
 });

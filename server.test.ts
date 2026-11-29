@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
@@ -421,4 +422,15 @@ describe("Chief backend", () => {
     expect(result.violations).toEqual([]);
     expect(result.privateDependencies).toEqual([]);
   });
+});
+
+test("declares the verified bbPluginSdk engine floor", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as {
+    engines: { bbPluginSdk: string };
+  };
+  const lock = JSON.parse(readFileSync(new URL("./package-lock.json", import.meta.url), "utf8")) as {
+    packages: { "": { engines: { bbPluginSdk: string } } };
+  };
+  expect(manifest.engines.bbPluginSdk).toBe(">=0.6.157");
+  expect(lock.packages[""].engines.bbPluginSdk).toBe(manifest.engines.bbPluginSdk);
 });
