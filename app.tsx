@@ -6,21 +6,6 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "./server";
 
-function Crown() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
-      <path
-        d="m4 8 4 3 4-6 4 6 4-3-2 10H6L4 8Zm3 13h10"
-        fill="none"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
 function StartChief({ projectId }: { projectId: string | null }) {
   const navigate = useBbNavigate();
   const rpc = useRpc<typeof rpcContract>();
@@ -75,24 +60,20 @@ function StartChief({ projectId }: { projectId: string | null }) {
   );
 }
 
-function ChiefHeaderBadge({
-  threadId,
-  isCompactViewport,
-}: {
-  threadId: string;
-  projectId: string;
-  isCompactViewport: boolean;
-}) {
+function useChiefThreadIds({ threadIds }: { threadIds: readonly string[] }) {
   const rpc = useRpc<typeof rpcContract>();
-  const [isChief, setIsChief] = useState(false);
+  const [chiefIds, setChiefIds] = useState<ReadonlySet<string>>(() => new Set());
+  const visibleIds = threadIds.join("\n");
 
   useEffect(() => {
     let current = true;
     void rpc.call("status", null).then((result) => {
       if (current) {
-        setIsChief(
-          result.threads.some(
-            (thread) => thread.threadId === threadId && thread.role === "chief",
+        setChiefIds(
+          new Set(
+            result.threads
+              .filter((thread) => thread.role === "chief")
+              .map((thread) => thread.threadId),
           ),
         );
       }
@@ -100,31 +81,9 @@ function ChiefHeaderBadge({
     return () => {
       current = false;
     };
-  }, [rpc, threadId]);
+  }, [rpc, visibleIds]);
 
-  if (!isChief) return null;
-  return (
-    <span
-      aria-label="Chief supervisor"
-      title="Chief supervisor"
-      style={{
-        alignItems: "center",
-        background: "color-mix(in srgb, var(--primary) 10%, transparent)",
-        border: "1px solid color-mix(in srgb, var(--primary) 20%, transparent)",
-        borderRadius: 999,
-        color: "var(--primary)",
-        display: "inline-flex",
-        fontSize: 12,
-        fontWeight: 500,
-        gap: 5,
-        height: 26,
-        padding: isCompactViewport ? "0 6px" : "0 9px",
-      }}
-    >
-      <Crown />
-      {isCompactViewport ? null : "Chief"}
-    </span>
-  );
+  return chiefIds;
 }
 
 export default definePluginApp((app) => {
@@ -133,9 +92,16 @@ export default definePluginApp((app) => {
     title: "Chief",
     component: StartChief,
   });
-  app.slots.experimental_threadHeaderAction({
+  app.slots.experimental_threadAction({
     id: "chief-role",
     title: "Chief role",
-    component: ChiefHeaderBadge,
+    icon: "Crown",
+    group: "chief",
+    placement: "header",
+    useData: useChiefThreadIds,
+    item: ({ thread, data }) =>
+      data.has(thread.id)
+        ? { label: "Chief", icon: "Crown", run: () => undefined }
+        : null,
   });
 });
