@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
@@ -332,6 +333,17 @@ describe("Chief backend", () => {
     await expect(state.harness.behavior.callAgentTool("chief_report", { state: "complete", result: "done" }, { threadId: worker.threadId })).rejects.toThrow();
   });
 
+  test("advertises a flat chief_report schema to the provider", async () => {
+    const state = await setup();
+    const chiefId = (await start(state)).threadId;
+    const workerId = (await delegate(state, chiefId)).threadId;
+    const worker = await state.harness.behavior.resolveAgentConfiguration(configurationContext(workerId));
+    const tool = worker.tools.find((entry) => entry.name === "chief_report");
+    const schema = tool?.inputSchema as { properties?: Record<string, unknown> };
+    expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(["blocker", "recommendation", "result", "state"]);
+    expect(JSON.stringify(schema)).not.toContain('"properties":{}');
+  });
+
   test("refuses completion while a thread is running", async () => {
     const state = await setup();
     const chief = await start(state);
@@ -410,4 +422,15 @@ describe("Chief backend", () => {
     expect(result.violations).toEqual([]);
     expect(result.privateDependencies).toEqual([]);
   });
+});
+
+test("declares the verified bbPluginSdk engine floor", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as {
+    engines: { bbPluginSdk: string };
+  };
+  const lock = JSON.parse(readFileSync(new URL("./package-lock.json", import.meta.url), "utf8")) as {
+    packages: { "": { engines: { bbPluginSdk: string } } };
+  };
+  expect(manifest.engines.bbPluginSdk).toBe(">=0.6.157");
+  expect(lock.packages[""].engines.bbPluginSdk).toBe(manifest.engines.bbPluginSdk);
 });

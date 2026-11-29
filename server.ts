@@ -83,6 +83,22 @@ const blockedReport = z.object({
   recommendation: z.string().trim().min(1).max(4_000),
 });
 const reportParams = z.discriminatedUnion("state", [optionalReport, readyReport, blockedReport]);
+// Provider-facing parameters stay a flat object. Pi reads root `properties`
+// and turns a discriminatedUnion `oneOf` (and `blocker: { not: {} }`) into a
+// schema with no usable fields. Execution still parses `reportParams`.
+const reportParameters: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    state: {
+      type: "string",
+      enum: ["active", "idle", "failed", "ready", "blocked"],
+    },
+    result: { type: "string", maxLength: MAX_RESULT_LENGTH },
+    blocker: { type: "string", minLength: 1, maxLength: 4_000 },
+    recommendation: { type: "string", maxLength: 4_000 },
+  },
+  required: ["state"],
+};
 
 export const rpcContract = defineRpcContract({
   status: {
@@ -908,10 +924,10 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: "chief_report",
     description: "Report managed work state and evidence to Chief. Use ready, not complete; blocked requires blocker and recommendation.",
-    parameters: reportParams,
+    parameters: reportParameters,
     async execute(params, context) {
       if (!context.threadId) throw new Error("chief_report requires a thread context.");
-      await report(context.threadId, params);
+      await report(context.threadId, reportParams.parse(params));
       return "Report delivered to Chief.";
     },
   });
