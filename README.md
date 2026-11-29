@@ -52,7 +52,7 @@ bb chief review thr_worker [--focus "..."] [--json]
 bb chief complete thr_... [--result "..."] [--json]
 ```
 
-Agent tools expose the lifecycle: `chief_delegate`, project-scoped `chief_roster`, `chief_inspect`, `chief_continue`, `chief_review`, `chief_complete`, and worker/reviewer `chief_report`.
+Agent tools expose the lifecycle: `chief_delegate`, project-scoped `chief_roster`, `chief_inspect`, `chief_continue`, `chief_review`, `chief_complete`, and worker/reviewer `chief_report`. `chief_report` accepts an optional `provider` string (provider id or `provider/model`). Chief stores it on the managed thread and includes it in the report delivered to the supervisor. There is no `bb chief report` command; workers and reviewers send the field through the agent tool.
 
 ## Build and verify
 

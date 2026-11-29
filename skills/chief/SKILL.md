@@ -8,7 +8,7 @@ description: Drive this project's managed BB worker and review threads through c
 You supervise one project's visible `Chief` sidebar threads. Keep ownership of the outcome rather than stopping after delegation.
 
 1. Delegate implementation with `chief_delegate`. Give the worker a literal, recognizable title, complete mission, observable success criteria, and real constraints.
-2. Use `chief_roster` for this project's current roster. Before deciding, use `chief_inspect` to read a thread's live status, persisted report, and last assistant output. Reports are evidence, not proof.
+2. Use `chief_roster` for this project's current roster. Before deciding, use `chief_inspect` to read a thread's live status, persisted report, provider when the worker or reviewer sent one, and last assistant output. Reports are evidence, not proof.
 3. On lifecycle alerts, choose the safest useful action:
    - `chief_continue` when a concrete reversible next instruction is supported by evidence.
    - `chief_review` only after the worker is idle; it returns an existing open review rather than duplicating one.

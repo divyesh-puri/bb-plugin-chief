@@ -330,6 +330,36 @@ describe("Chief backend", () => {
     await expect(state.harness.behavior.callAgentTool("chief_report", { state: "ready" }, { threadId: worker.threadId })).rejects.toThrow();
     await expect(state.harness.behavior.callAgentTool("chief_report", { state: "blocked", blocker: "Need scope" }, { threadId: worker.threadId })).rejects.toThrow();
     await expect(state.harness.behavior.callAgentTool("chief_report", { state: "complete", result: "done" }, { threadId: worker.threadId })).rejects.toThrow();
+    await expect(state.harness.behavior.callAgentTool("chief_report", {
+      state: "ready", result: "evidence", provider: "  ",
+    }, { threadId: worker.threadId })).rejects.toThrow();
+    await expect(state.harness.behavior.callAgentTool("chief_report", {
+      state: "blocked", provider: "grok", blocker: "Need scope",
+    }, { threadId: worker.threadId })).rejects.toThrow();
+  });
+
+  test("stores and forwards an optional report provider without requiring one", async () => {
+    const state = await setup();
+    const chief = await start(state);
+    const worker = await delegate(state, chief.threadId);
+    const workerConfig = await state.harness.behavior.resolveAgentConfiguration(configurationContext(worker.threadId));
+    expect(JSON.stringify(workerConfig.tools.find((tool) => tool.name === "chief_report")?.inputSchema)).toContain("provider");
+
+    await state.harness.behavior.callAgentTool("chief_report", {
+      state: "ready", result: "Ready evidence", provider: " grok ",
+    }, { threadId: worker.threadId });
+    expect((await status(state)).threads.find((row) => row.threadId === worker.threadId)?.provider).toBe("grok");
+    expect(JSON.stringify(state.sent.at(-1))).toContain("Provider: grok");
+    const inspected = await state.harness.behavior.callAgentTool("chief_inspect", { threadId: worker.threadId }, { threadId: chief.threadId });
+    expect(JSON.stringify(inspected)).toContain("Provider: grok");
+    const roster = await state.harness.behavior.callAgentTool("chief_roster", {}, { threadId: chief.threadId, projectId: "proj_1" });
+    expect(JSON.stringify(roster)).toContain("provider: grok");
+
+    await state.harness.behavior.callAgentTool("chief_report", {
+      state: "idle", result: "Still watching",
+    }, { threadId: worker.threadId });
+    expect((await status(state)).threads.find((row) => row.threadId === worker.threadId)?.provider).toBeNull();
+    expect(JSON.stringify(state.sent.at(-1))).not.toContain("Provider:");
   });
 
   test("refuses completion while a thread is running", async () => {
