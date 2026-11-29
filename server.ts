@@ -51,7 +51,6 @@ const managedThreadSchema = z.object({
   result: z.string().nullable(),
   blocker: z.string().nullable(),
   recommendation: z.string().nullable(),
-  provider: z.string().nullable(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -65,29 +64,23 @@ const delegateParams = z.object({
   context: z.string().trim().max(12_000).optional(),
 });
 
-const reportProvider = z.string().trim().min(1).max(200).optional().describe(
-  "Provider id or provider/model that produced this report, for example grok or codex/gpt-5.4. Omit when unknown.",
-);
 const optionalReport = z.object({
   state: z.enum(["active", "idle", "failed"]),
   result: z.string().trim().max(MAX_RESULT_LENGTH).optional(),
   blocker: z.never().optional(),
   recommendation: z.string().trim().max(4_000).optional(),
-  provider: reportProvider,
 });
 const readyReport = z.object({
   state: z.literal("ready"),
   result: z.string().trim().min(1).max(MAX_RESULT_LENGTH),
   blocker: z.never().optional(),
   recommendation: z.string().trim().max(4_000).optional(),
-  provider: reportProvider,
 });
 const blockedReport = z.object({
   state: z.literal("blocked"),
   result: z.string().trim().max(MAX_RESULT_LENGTH).optional(),
   blocker: z.string().trim().min(1).max(4_000),
   recommendation: z.string().trim().min(1).max(4_000),
-  provider: reportProvider,
 });
 const reportParams = z.discriminatedUnion("state", [optionalReport, readyReport, blockedReport]);
 
@@ -118,7 +111,6 @@ interface ManagedRow {
   result: string | null;
   blocker: string | null;
   recommendation: string | null;
-  provider: string | null;
   active_since: number | null;
   active_cycle: number;
   stall_alerted_cycle: number | null;
@@ -228,7 +220,6 @@ export default async function plugin(bb: BbPluginApi) {
       created_at INTEGER NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS alert_outbox_pending ON alert_outbox (delivered_at, created_at)`,
-    `ALTER TABLE managed_threads ADD COLUMN provider TEXT`,
   ]);
 
   const allRows = db.prepare(`SELECT * FROM managed_threads ORDER BY created_at ASC`);
@@ -270,7 +261,6 @@ export default async function plugin(bb: BbPluginApi) {
       result: row.result,
       blocker: row.blocker,
       recommendation: row.recommendation,
-      provider: row.provider,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -456,7 +446,6 @@ export default async function plugin(bb: BbPluginApi) {
       "", "## Working contract",
       "- Own the requested outcome in this worktree. Keep scope narrow and verify the user journey or closest executable seam.",
       "- Use chief_report with state ready and a non-empty result when your work is ready for Chief's verification. Only Chief can mark it complete.",
-      "- When you know it, set provider to the provider id or provider/model that produced the report, for example grok or codex/gpt-5.4.",
       "- A blocked report must include the blocker and your recommended decision or next action.",
       "- Do not ask the user directly from this thread. Chief decides whether a question needs escalation.",
     ].join("\n");
@@ -518,7 +507,7 @@ export default async function plugin(bb: BbPluginApi) {
         focus ? `Review focus: ${focus}` : "Review for correctness, regressions, validation quality, and unnecessary complexity.",
         "This is a read-only review. Do not modify files unless Chief later sends an explicit repair instruction authorizing edits.",
         "Inspect the actual worktree and evidence; do not rely only on the worker's claims.",
-        `Report findings and a ship/fix verdict to Chief thread ${worker.chief_thread_id} using chief_report with state ready, including provider as provider id or provider/model when you know it.`,
+        `Report findings and a ship/fix verdict to Chief thread ${worker.chief_thread_id} using chief_report with state ready.`,
         "Do not broaden scope or make product decisions. Recommend escalation when a real decision is required.",
         "", "## Project rules", rules,
       ].join("\n");
@@ -612,9 +601,9 @@ export default async function plugin(bb: BbPluginApi) {
       throw new Error(`Managed thread ${threadId} is ${row.state} and can no longer report.`);
     }
     const now = Date.now();
-    db.prepare(`UPDATE managed_threads SET state=?, result=?, blocker=?, recommendation=?, provider=?, active_since=NULL, updated_at=? WHERE thread_id=?`).run(
+    db.prepare(`UPDATE managed_threads SET state=?, result=?, blocker=?, recommendation=?, active_since=NULL, updated_at=? WHERE thread_id=?`).run(
       params.state, params.result ?? null, params.state === "blocked" ? params.blocker : null,
-      params.recommendation ?? null, params.provider ?? null, now, threadId,
+      params.recommendation ?? null, now, threadId,
     );
     reloadRoles();
     const current = roles.get(threadId)!;
@@ -624,7 +613,6 @@ export default async function plugin(bb: BbPluginApi) {
       ...(params.result ? [`Result: ${params.result}`] : []),
       ...(params.state === "blocked" ? [`Blocker: ${params.blocker}`] : []),
       ...(params.recommendation ? [`Recommendation: ${params.recommendation}`] : []),
-      ...(params.provider ? [`Provider: ${params.provider}`] : []),
       "Inspect live evidence with chief_inspect and choose: continue, review, complete, or escalate to the user.",
     ].join("\n");
     const delivered = await alertChief(current, `report:${now}:${randomUUID()}`, summary);
@@ -825,7 +813,6 @@ export default async function plugin(bb: BbPluginApi) {
       ...(row.result ? [`Result: ${clip(row.result, 2_000)}`] : []),
       ...(row.blocker ? [`Blocker: ${clip(row.blocker, 1_000)}`] : []),
       ...(row.recommendation ? [`Recommendation: ${clip(row.recommendation, 1_000)}`] : []),
-      ...(row.provider ? [`Provider: ${clip(row.provider, 200)}`] : []),
       `Last assistant output:\n${output ? clip(output, 4_000) : "(none available)"}`,
     ].join("\n");
   }
@@ -856,7 +843,6 @@ export default async function plugin(bb: BbPluginApi) {
         ...(row.result ? [`result: ${clip(row.result, 1_000)}`] : []),
         ...(row.blocker ? [`blocker: ${clip(row.blocker, 600)}`] : []),
         ...(row.recommendation ? [`recommendation: ${clip(row.recommendation, 600)}`] : []),
-        ...(row.provider ? [`provider: ${clip(row.provider, 200)}`] : []),
       ].join("\n  ")).join("\n") : "No managed threads for this project.";
     },
   });
@@ -921,7 +907,7 @@ export default async function plugin(bb: BbPluginApi) {
   });
   bb.agents.registerTool({
     name: "chief_report",
-    description: "Report managed work state and evidence to Chief. Use ready, not complete; blocked requires blocker and recommendation. Optional provider is the provider id or provider/model that produced the report.",
+    description: "Report managed work state and evidence to Chief. Use ready, not complete; blocked requires blocker and recommendation.",
     parameters: reportParams,
     async execute(params, context) {
       if (!context.threadId) throw new Error("chief_report requires a thread context.");

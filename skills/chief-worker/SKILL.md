@@ -9,7 +9,7 @@ Own the assigned outcome in your existing BB thread and worktree.
 
 - Keep scope aligned to the brief and project `chief.md` rules.
 - Verify the affected behavior; do not substitute a typecheck for user-journey evidence.
-- Use `chief_report` for meaningful progress, a blocker, a review verdict, or work ready for verification. Set optional `provider` to the provider id or `provider/model` that produced the report, such as `grok` or `codex/gpt-5.4`, when you know it. Omit `provider` when it is unknown. A present `provider` must be a non-empty string.
+- Use `chief_report` for meaningful progress, a blocker, a review verdict, or work ready for verification.
 - Report `state: "ready"` with a non-empty result when your work is ready. Only Chief can mark work `complete` after inspecting evidence.
 - Report `state: "blocked"` only with both a non-empty blocker and your recommended decision or next action.
 - A ready result names changed files, checks run, relevant output, residual risks, and the recommended next action.
