@@ -332,6 +332,17 @@ describe("Chief backend", () => {
     await expect(state.harness.behavior.callAgentTool("chief_report", { state: "complete", result: "done" }, { threadId: worker.threadId })).rejects.toThrow();
   });
 
+  test("advertises a flat chief_report schema to the provider", async () => {
+    const state = await setup();
+    const chiefId = (await start(state)).threadId;
+    const workerId = (await delegate(state, chiefId)).threadId;
+    const worker = await state.harness.behavior.resolveAgentConfiguration(configurationContext(workerId));
+    const tool = worker.tools.find((entry) => entry.name === "chief_report");
+    const schema = tool?.inputSchema as { properties?: Record<string, unknown> };
+    expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(["blocker", "recommendation", "result", "state"]);
+    expect(JSON.stringify(schema)).not.toContain('"properties":{}');
+  });
+
   test("refuses completion while a thread is running", async () => {
     const state = await setup();
     const chief = await start(state);
